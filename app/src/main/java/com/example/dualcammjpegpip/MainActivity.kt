@@ -1,5 +1,9 @@
 package com.example.dualcammjpegpip
 
+import android.util.Size
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
+
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ContentValues
@@ -39,6 +43,7 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import kotlin.math.ceil
 
+
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
@@ -68,9 +73,11 @@ class MainActivity : AppCompatActivity() {
         val camGranted = grants[Manifest.permission.CAMERA] == true
         val audGranted = grants[Manifest.permission.RECORD_AUDIO] == true
         if (camGranted && isCameraOn) {
+            glRecorder?.cameraEnabled = true
             activeCameraSurface?.let { bindCamera(it) }
         } else if (!camGranted && isCameraOn) {
             isCameraOn = false
+            glRecorder?.cameraEnabled = false
             updateCameraButtonUi()
             Toast.makeText(this, "Camera permission required", Toast.LENGTH_SHORT).show()
         }
@@ -79,6 +86,7 @@ class MainActivity : AppCompatActivity() {
             startRecordingSession()
         }
     }
+
     private var pendingRecordStart = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -454,20 +462,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun bindCamera(targetSurface: Surface) {
+        private fun bindCamera(targetSurface: Surface) {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             cameraProvider = future.get()
             cameraProvider?.unbindAll()
+
+            val rotation = binding.previewTextureView.display?.rotation ?: Surface.ROTATION_0
+            val resSelector = ResolutionSelector.Builder()
+                .setResolutionStrategy(
+                    ResolutionStrategy(
+                        Size(1920, 1080),
+                        ResolutionStrategy.FALLBACK_RULE_CLOSEST_HIGHER_THEN_LOWER
+                    )
+                )
+                .build()
+
             val selector = CameraSelector.Builder().requireLensFacing(lensFacing).build()
-            val preview = Preview.Builder().build().apply {
-                setSurfaceProvider { req -> req.provideSurface(targetSurface, cameraExecutor) {} }
-            }
+            val preview = Preview.Builder()
+                .setResolutionSelector(resSelector)
+                .setTargetRotation(rotation)
+                .build().apply {
+                    setSurfaceProvider { req ->
+                        glRecorder?.cameraSurfaceTexture?.setDefaultBufferSize(
+                            req.resolution.width,
+                            req.resolution.height
+                        )
+                        req.provideSurface(targetSurface, cameraExecutor) {}
+                    }
+                }
             cameraProvider?.bindToLifecycle(this, selector, preview)
             val label = if (lensFacing == CameraSelector.LENS_FACING_BACK) "Back Cam" else "Front Cam"
-            updateStatus("$label ON")
+            updateStatus("$label ON (${if (isLandscapeMode) "Land" else "Port"})")
         }, ContextCompat.getMainExecutor(this))
     }
+
 
     private fun startRecordingSession() {
         val recorder = glRecorder ?: return
@@ -564,13 +593,20 @@ while (list.size > 5) list.removeAt(list.lastIndex)
 val arr = JSONArray().apply { list.forEach { put(it) } }
 getSharedPreferences("mjpeg_prefs", Context.MODE_PRIVATE).edit().putString("url_history", arr.toString()).apply()
 }
-override fun onConfigurationChanged(newConfig: Configuration) {
-super.onConfigurationChanged(newConfig)
-binding.previewTextureView.post {
-glRecorder?.updatePreviewSize(binding.previewTextureView.width, binding.previewTextureView.height)
-recalculateDynamicLayout()
-}
-}
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        binding.previewTextureView.post {
+            glRecorder?.updatePreviewSize(
+                binding.previewTextureView.width,
+                binding.previewTextureView.height
+            )
+            if (isCameraOn) {
+                activeCameraSurface?.let { bindCamera(it) }
+            }
+            recalculateDynamicLayout()
+        }
+    }
+
 private fun updateStatus(text: String) = runOnUiThread { binding.tvStatus.text = text }
 override fun onDestroy() {
 pipSlots.forEach { it.reader?.stop() }
