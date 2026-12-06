@@ -1,10 +1,17 @@
 <resources>
     <string name="app_name">DualCam MJPEG PiP</string>
     <string name="url_hint">http://192.168.1</string>
-    <string name="btn_connect">Load</string>
+    <string name="btn_cam_off">Cam: OFF</string>
+    <string name="btn_cam_on">Cam: ON</string>
+    <string name="btn_flip">Flip</string>
+    <string name="btn_add_pip">+ Add</string>
+    <string name="btn_remove_pip">× Del</string>
     <string name="btn_record">Record</string>
     <string name="btn_stop">Stop</string>
+    <string name="btn_orient_land">Landscape</string>
+    <string name="btn_orient_port">Portrait</string>
+    <string name="btn_shape">Shape</string>
     <string name="btn_restart">Restart</string>
     <string name="btn_quit">Quit</string>
-    <string name="status_idle">Ready</string>
+    <string name="status_idle">Ready (Cam OFF)</string>
 </resources>
