@@ -253,13 +253,50 @@ class GlCompositeRecorder(
         }
     }
 
+    @Volatile private var cameraStreamWidth = 1920
+    @Volatile private var cameraStreamHeight = 1080
+
+    fun setCameraResolution(width: Int, height: Int) {
+        cameraStreamWidth = width.coerceAtLeast(1)
+        cameraStreamHeight = height.coerceAtLeast(1)
+    }
+
     private fun drawScene(canvasW: Float, canvasH: Float) {
         GLES20.glClearColor(0.035f, 0.05f, 0.085f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        // Full-Screen Device Camera only when toggled ON
+        // Full-Screen Device Camera with Center-Crop (no stretching or shearing)
         if (cameraEnabled) {
-            drawQuad(oesProgram, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexId, fullQuadBuffer, stMatrix, null, false)
+            val camPortraitAspect = minOf(cameraStreamWidth, cameraStreamHeight).toFloat() /
+                maxOf(cameraStreamWidth, cameraStreamHeight).toFloat()
+            val canvasAspect = canvasW / canvasH
+
+            var scaleX = 1f
+            var scaleY = 1f
+            if (canvasAspect > camPortraitAspect) {
+                scaleY = camPortraitAspect / canvasAspect
+            } else {
+                scaleX = canvasAspect / camPortraitAspect
+            }
+
+            val cropMatrix = FloatArray(16)
+            Matrix.setIdentityM(cropMatrix, 0)
+            Matrix.translateM(cropMatrix, 0, 0.5f, 0.5f, 0f)
+            Matrix.scaleM(cropMatrix, 0, scaleX, scaleY, 1f)
+            Matrix.translateM(cropMatrix, 0, -0.5f, -0.5f, 0f)
+
+            val finalCamMatrix = FloatArray(16)
+            Matrix.multiplyMM(finalCamMatrix, 0, stMatrix, 0, cropMatrix, 0)
+
+            drawQuad(
+                oesProgram,
+                GLES11Ext.GL_TEXTURE_EXTERNAL_OES,
+                cameraTexId,
+                fullQuadBuffer,
+                finalCamMatrix,
+                null,
+                false
+            )
         }
 
         // Draw all active MJPEG tiles / floating PiPs
@@ -279,6 +316,7 @@ class GlCompositeRecorder(
             }
         }
     }
+
 
     private fun drawQuad(
         program: Int,
