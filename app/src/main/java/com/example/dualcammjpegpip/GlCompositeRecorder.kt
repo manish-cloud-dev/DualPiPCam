@@ -27,13 +27,13 @@ import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 class GlCompositeRecorder(
     private val previewSurfaceTexture: SurfaceTexture,
-    private val previewWidth: Int,
-    private val previewHeight: Int
+    @Volatile private var previewWidth: Int,
+    @Volatile private var previewHeight: Int
 ) {
     private val glThread = HandlerThread("GlCompositorThread").apply { start() }
     private val glHandler = Handler(glThread.looper)
@@ -47,21 +47,17 @@ class GlCompositeRecorder(
     private var oesProgram = 0
     private var pipProgram = 0
     private var cameraTexId = 0
-    private var pipTexId = 0
 
     var cameraSurfaceTexture: SurfaceTexture? = null
         private set
     private var cameraSurface: Surface? = null
 
-    private val stMatrix = FloatArray(16)
-    private val pendingPipBitmap = AtomicReference<Bitmap?>(null)
-    private var hasPipFrame = false
+    @Volatile var cameraEnabled: Boolean = false
+    @Volatile var isLandscape: Boolean = true
+    @Volatile var selectedSlotId: Int = -1
 
-    @Volatile var pipLeftNdc = 0.24f
-    @Volatile var pipBottomNdc = 0.24f
-    @Volatile var pipWidthNdc = 0.68f
-    @Volatile var pipHeightNdc = 0.48f
-    @Volatile private var pipAspect = 1.4f
+    private val slots = CopyOnWriteArrayList<PipStreamSlot>()
+    private val stMatrix = FloatArray(16)
 
     private val isRecording = AtomicBoolean(false)
     private var videoEncoder: MediaCodec? = null
@@ -87,26 +83,48 @@ class GlCompositeRecorder(
             initShadersAndTextures()
             cameraSurfaceTexture = SurfaceTexture(cameraTexId).apply {
                 setDefaultBufferSize(1280, 720)
-                setOnFrameAvailableListener({ renderFrame(forcePipOnly = false) }, glHandler)
+                setOnFrameAvailableListener({
+                    if (cameraEnabled) renderFrame(updateCam = true)
+                }, glHandler)
             }
             cameraSurface = Surface(cameraSurfaceTexture)
+            renderFrame(updateCam = false)
             onCameraSurfaceReady(cameraSurface!!)
         }
     }
 
-    fun updatePipBitmap(bitmap: Bitmap) {
-        pendingPipBitmap.set(bitmap)
-        glHandler.post { renderFrame(forcePipOnly = true) }
+    fun updatePreviewSize(width: Int, height: Int) {
+        previewWidth = width.coerceAtLeast(1)
+        previewHeight = height.coerceAtLeast(1)
+        requestRender()
     }
 
-    fun setPipNormalizedBounds(leftFraction: Float, topFraction: Float, widthFraction: Float, heightFraction: Float) {
-        pipWidthNdc = widthFraction * 2f
-        pipHeightNdc = heightFraction * 2f
-        pipLeftNdc = (leftFraction * 2f) - 1f
-        pipBottomNdc = 1f - ((topFraction + heightFraction) * 2f)
-        pipAspect = (widthFraction * previewWidth).coerceAtLeast(1f) /
-            (heightFraction * previewHeight).coerceAtLeast(1f)
-        glHandler.post { renderFrame(forcePipOnly = true) }
+    fun syncSlots(newSlots: List<PipStreamSlot>) {
+        glHandler.post {
+            val currentIds = newSlots.map { it.id }.toSet()
+            slots.filter { it.id !in currentIds }.forEach { removed ->
+                if (removed.texId != 0) {
+                    GLES20.glDeleteTextures(1, intArrayOf(removed.texId), 0)
+                }
+            }
+            slots.clear()
+            newSlots.forEach { slot ->
+                if (slot.texId == 0) {
+                    val tex = IntArray(1)
+                    GLES20.glGenTextures(1, tex, 0)
+                    slot.texId = tex[0]
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, slot.texId)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+                    GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+                }
+                slots.add(slot)
+            }
+            renderFrame(updateCam = false)
+        }
+    }
+
+    fun requestRender() {
+        glHandler.post { renderFrame(updateCam = false) }
     }
 
     private fun initEgl() {
@@ -158,63 +176,63 @@ class GlCompositeRecorder(
             varying vec2 vRawUv;
             uniform sampler2D sTex;
             uniform float uAspect;
+            uniform float uSelected;
             void main() {
                 vec2 p = (vRawUv - 0.5) * vec2(uAspect, 1.0);
-                vec2 halfBox = vec2(0.5 * uAspect, 0.5) - vec2(0.08);
+                vec2 halfBox = vec2(0.5 * uAspect, 0.5) - vec2(0.05);
                 vec2 d = abs(p) - halfBox;
-                float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.08;
+                float dist = length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - 0.05;
                 if (dist > 0.0) discard;
                 vec4 videoColor = texture2D(sTex, vTex);
-                vec4 borderColor = vec4(0.22, 0.74, 0.97, 1.0);
-                float borderMask = smoothstep(-0.022, -0.012, dist);
-                gl_FragColor = mix(videoColor, borderColor, borderMask);
+                vec4 borderCol = uSelected > 0.5 ? vec4(0.98, 0.75, 0.14, 1.0) : vec4(0.22, 0.74, 0.97, 1.0);
+                float borderMask = smoothstep(-0.018, -0.008, dist);
+                gl_FragColor = mix(videoColor, borderCol, borderMask);
             }
         """.trimIndent()
 
         oesProgram = buildProgram(vs, fsOes)
         pipProgram = buildProgram(vs, fsPipRounded)
 
-        val textures = IntArray(2)
-        GLES20.glGenTextures(2, textures, 0)
+        val textures = IntArray(1)
+        GLES20.glGenTextures(1, textures, 0)
         cameraTexId = textures[0]
-        pipTexId = textures[1]
 
         GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexId)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
         GLES20.glTexParameteri(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
-
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, pipTexId)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
-        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
     }
-    private fun renderFrame(forcePipOnly: Boolean = false) {
+    private fun renderFrame(updateCam: Boolean) {
         val camSt = cameraSurfaceTexture ?: return
-        if (!forcePipOnly) {
+        if (updateCam && cameraEnabled) {
             runCatching {
                 camSt.updateTexImage()
                 camSt.getTransformMatrix(stMatrix)
             }
         }
 
-        pendingPipBitmap.getAndSet(null)?.let { bmp ->
-            if (!bmp.isRecycled) {
-                GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, pipTexId)
-                GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
-                hasPipFrame = true
+        slots.forEach { slot ->
+            slot.pendingBitmap.getAndSet(null)?.let { bmp ->
+                if (!bmp.isRecycled && slot.texId != 0) {
+                    GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, slot.texId)
+                    GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, bmp, 0)
+                    slot.hasFrame = true
+                }
             }
         }
 
         // 1. Render to Preview Surface
         EGL14.eglMakeCurrent(eglDisplay, previewEglSurface, previewEglSurface, eglContext)
         GLES20.glViewport(0, 0, previewWidth, previewHeight)
-        drawScene()
+        drawScene(previewWidth.toFloat(), previewHeight.toFloat())
         EGL14.eglSwapBuffers(eglDisplay, previewEglSurface)
 
         // 2. Render to Video Encoder Surface if recording
         if (isRecording.get() && encoderEglSurface != EGL14.EGL_NO_SURFACE) {
+            val encW = if (isLandscape) 1280 else 720
+            val encH = if (isLandscape) 720 else 1280
             EGL14.eglMakeCurrent(eglDisplay, encoderEglSurface, encoderEglSurface, eglContext)
-            GLES20.glViewport(0, 0, 720, 1280)
-            drawScene()
+            GLES20.glViewport(0, 0, encW, encH)
+            drawScene(encW.toFloat(), encH.toFloat())
             val ptsNs = System.nanoTime() - recordStartTimeNs
             EGLExt.eglPresentationTimeANDROID(eglDisplay, encoderEglSurface, ptsNs)
             EGL14.eglSwapBuffers(eglDisplay, encoderEglSurface)
@@ -222,24 +240,30 @@ class GlCompositeRecorder(
         }
     }
 
-    private fun drawScene() {
-        GLES20.glClearColor(0f, 0f, 0f, 1f)
+    private fun drawScene(canvasW: Float, canvasH: Float) {
+        GLES20.glClearColor(0.035f, 0.05f, 0.085f, 1f)
         GLES20.glClear(GLES20.GL_COLOR_BUFFER_BIT)
 
-        // Full-Screen Device Camera
-        drawQuad(oesProgram, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexId, fullQuadBuffer, stMatrix, null)
+        // Full-Screen Device Camera only when toggled ON
+        if (cameraEnabled) {
+            drawQuad(oesProgram, GLES11Ext.GL_TEXTURE_EXTERNAL_OES, cameraTexId, fullQuadBuffer, stMatrix, null, false)
+        }
 
-        // Rounded-Corner + Bordered PiP Overlay
-        if (hasPipFrame) {
-            val l = pipLeftNdc
-            val b = pipBottomNdc
-            val r = l + pipWidthNdc
-            val t = b + pipHeightNdc
-            val pipBuffer = createFloatBuffer(
-                floatArrayOf(l, b, 0f, 1f, r, b, 1f, 1f, l, t, 0f, 0f, r, t, 1f, 0f)
-            )
-            val identity = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
-            drawQuad(pipProgram, GLES20.GL_TEXTURE_2D, pipTexId, pipBuffer, identity, pipAspect)
+        // Draw all active MJPEG tiles / floating PiPs
+        val identity = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+        slots.forEach { slot ->
+            if (slot.hasFrame && slot.texId != 0) {
+                val l = (slot.left * 2f) - 1f
+                val b = 1f - ((slot.top + slot.height) * 2f)
+                val r = l + (slot.width * 2f)
+                val t = b + (slot.height * 2f)
+
+                val quad = createFloatBuffer(
+                    floatArrayOf(l, b, 0f, 1f, r, b, 1f, 1f, l, t, 0f, 0f, r, t, 1f, 0f)
+                )
+                val aspect = (slot.width * canvasW).coerceAtLeast(1f) / (slot.height * canvasH).coerceAtLeast(1f)
+                drawQuad(pipProgram, GLES20.GL_TEXTURE_2D, slot.texId, quad, identity, aspect, slot.id == selectedSlotId)
+            }
         }
     }
 
@@ -249,7 +273,8 @@ class GlCompositeRecorder(
         texId: Int,
         buffer: FloatBuffer,
         matrix: FloatArray,
-        aspect: Float?
+        aspect: Float?,
+        isSelected: Boolean
     ) {
         GLES20.glUseProgram(program)
         val aPos = GLES20.glGetAttribLocation(program, "aPos")
@@ -257,8 +282,8 @@ class GlCompositeRecorder(
         val uMat = GLES20.glGetUniformLocation(program, "uTexMatrix")
 
         if (aspect != null) {
-            val uAspect = GLES20.glGetUniformLocation(program, "uAspect")
-            GLES20.glUniform1f(uAspect, aspect)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uAspect"), aspect)
+            GLES20.glUniform1f(GLES20.glGetUniformLocation(program, "uSelected"), if (isSelected) 1f else 0f)
         }
 
         buffer.position(0)
@@ -284,9 +309,12 @@ class GlCompositeRecorder(
             muxerStarted = false
             recordStartTimeNs = System.nanoTime()
 
-            val vFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, 720, 1280).apply {
+            val encW = if (isLandscape) 1280 else 720
+            val encH = if (isLandscape) 720 else 1280
+
+            val vFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 4_000_000)
+                setInteger(MediaFormat.KEY_BIT_RATE, 4_500_000)
                 setInteger(MediaFormat.KEY_FRAME_RATE, 30)
                 setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
             }
@@ -398,30 +426,30 @@ class GlCompositeRecorder(
                 if (muxerStarted) runCatching { mediaMuxer?.stop() }
                 runCatching { mediaMuxer?.release() }
                 mediaMuxer = null
-                muxerStarted = false
-            }
-            onSaved()
-        }
-    }
-
-    fun release() {
-        stopRecording {}
-        glHandler.post {
-            cameraSurface?.release()
-            cameraSurfaceTexture?.release()
-            if (previewEglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
-            if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
-            EGL14.eglTerminate(eglDisplay)
-            glThread.quitSafely()
-        }
-    }
-
-    private fun buildProgram(vsSrc: String, fsSrc: String): Int {
-        val vs = GLES20.glCreateShader(GLES20.GL_VERTEX_SHADER).also {
-            GLES20.glShaderSource(it, vsSrc); GLES20.glCompileShader(it)
-        }
-        val fs = GLES20.glCreateShader(GLES20.GL_FRAGMENT_SHADER).also {
-            GLES20.glShaderSource(it, fsSrc); GLES20.glCompileShader(it)
+muxerStarted = false
+}
+onSaved()
+}
+}
+fun release() {
+stopRecording {}
+glHandler.post {
+slots.forEach { if (it.texId != 0) GLES20.glDeleteTextures(1, intArrayOf(it.texId), 0) }
+slots.clear()
+cameraSurface?.release()
+cameraSurfaceTexture?.release()
+if (previewEglSurface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
+if (eglContext != EGL14.EGL_NO_CONTEXT) EGL14.eglDestroyContext(eglDisplay, eglContext)
+EGL14.eglTerminate(eglDisplay)
+glThread.quitSafely()
+}
+}
+private fun buildProgram(vsSrc: String, fsSrc: String): Int {
+val vs = GLES20.glCreateShader(GLES20.GL_VERTEX_SHADER).also {
+GLES20.glShaderSource(it, vsSrc); GLES20.glCompileShader(it)
+}
+val fs = GLES20.glCreateShader(GLES20.GL_FRAGMENT_SHADER).also {
+GLES20.glShaderSource(it, fsSrc); GLES20.glCompileShader(it)
 }
 return GLES20.glCreateProgram().also {
 GLES20.glAttachShader(it, vs); GLES20.glAttachShader(it, fs); GLES20.glLinkProgram(it)
