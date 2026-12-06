@@ -77,12 +77,13 @@ class GlCompositeRecorder(
         floatArrayOf(-1f, -1f, 0f, 0f, 1f, -1f, 1f, 0f, -1f, 1f, 0f, 1f, 1f, 1f, 1f, 1f)
     )
 
-    fun initialize(onCameraSurfaceReady: (Surface) -> Unit) {
+        fun initialize(onCameraSurfaceReady: (Surface) -> Unit) {
         glHandler.post {
             initEgl()
             initShadersAndTextures()
+            previewSurfaceTexture.setDefaultBufferSize(previewWidth, previewHeight)
             cameraSurfaceTexture = SurfaceTexture(cameraTexId).apply {
-                setDefaultBufferSize(1280, 720)
+                setDefaultBufferSize(1920, 1080)
                 setOnFrameAvailableListener({
                     if (cameraEnabled) renderFrame(updateCam = true)
                 }, glHandler)
@@ -96,8 +97,18 @@ class GlCompositeRecorder(
     fun updatePreviewSize(width: Int, height: Int) {
         previewWidth = width.coerceAtLeast(1)
         previewHeight = height.coerceAtLeast(1)
-        requestRender()
+        glHandler.post {
+            previewSurfaceTexture.setDefaultBufferSize(previewWidth, previewHeight)
+            if (previewEglSurface != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglDestroySurface(eglDisplay, previewEglSurface)
+            }
+            previewEglSurface = EGL14.eglCreateWindowSurface(
+                eglDisplay, eglConfig, previewSurfaceTexture, intArrayOf(EGL14.EGL_NONE), 0
+            )
+            renderFrame(updateCam = false)
+        }
     }
+
 
     fun syncSlots(newSlots: List<PipStreamSlot>) {
         glHandler.post {
@@ -204,9 +215,11 @@ class GlCompositeRecorder(
     private fun renderFrame(updateCam: Boolean) {
         val camSt = cameraSurfaceTexture ?: return
         if (updateCam && cameraEnabled) {
-            runCatching {
-                camSt.updateTexImage()
-                camSt.getTransformMatrix(stMatrix)
+            if(cameraEnabled) {
+               runCatching {
+                   camSt.updateTexImage()
+                   camSt.getTransformMatrix(stMatrix)
+               }
             }
         }
 
