@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.DualCamMjpegPip" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">#38BDF8</item>
+        <item name="android:windowBackground">#000000</item>
+    </style>
+
+    <style name="Theme.App.Starting" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#121826</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_app_logo</item>
+        <item name="postSplashScreenTheme">@style/Theme.DualCamMjpegPip</item>
+    </style>
+</resources>
