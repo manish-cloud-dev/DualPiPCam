@@ -453,6 +453,7 @@ class MainActivity : AppCompatActivity() {
                 .setTargetRotation(rotation)
                 .build().apply {
                     setSurfaceProvider { req ->
+                        glRecorder?.setCameraResolution(req.resolution.width, req.resolution.height)
                         glRecorder?.cameraSurfaceTexture?.setDefaultBufferSize(
                             req.resolution.width,
                             req.resolution.height
