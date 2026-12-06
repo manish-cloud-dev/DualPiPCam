@@ -2,7 +2,8 @@
 <androidx.constraintlayout.widget.ConstraintLayout
     xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:id="@+id/rootLayout"
+    
+ android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="#090D16">
@@ -34,6 +35,120 @@
             android:layout_width="wrap_content"
             android:layout_height="40dp"
             android:backgroundTint="#334155"
+            android:minWidth="82dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/btn_cam_off"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnFlip"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:enabled="false"
+            android:minWidth="56dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/btn_flip"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnAddStream"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#0284C7"
+            android:minWidth="68dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/btn_add_pip"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnRemoveStream"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#475569"
+            android:minWidth="60dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/btn_remove_pip"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:text="@string/status_idle"
+            android:textColor="#38BDF8"
+            android:textSize="12sp" />
+    </LinearLayout>
+
+    <LinearLayout
+        android:id="@+id/bottomRibbon"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="20dp"
+        android:background="#CC111827"
+        android:elevation="6dp"
+        android:gravity="center"
+        android:orientation="horizontal"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintEnd_toEndOf="parent"
+        app:layout_constraintStart_toStartOf="parent">
+
+        <Button
+            android:id="@+id/btnRecord"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minWidth="78dp"
+            android:paddingHorizontal="12dp"
+            android:text="@string/btn_record"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnShape"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:minWidth="72dp"
+            android:paddingHorizontal="12dp"
+            android:text="@string/btn_shape"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnRestart"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:minWidth="76dp"
+            android:paddingHorizontal="12dp"
+            android:text="@string/btn_restart"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnQuit"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="8dp"
+            android:backgroundTint="#DC2626"
+            android:minWidth="64dp"
+            android:paddingHorizontal="12dp"
+            android:text="@string/btn_quit"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+    </LinearLayout>
+
+</androidx.constraintlayout.widget.ConstraintLayout>
             android:minWidth="82dp"
             android:paddingHorizontal="8dp"
             android:text="@string/btn_cam_off"
