@@ -53,7 +53,7 @@ class GlCompositeRecorder(
     private var cameraSurface: Surface? = null
 
     @Volatile var cameraEnabled: Boolean = false
-    @Volatile var isLandscape: Boolean = true
+   // @Volatile var isLandscape: Boolean = true
     @Volatile var selectedSlotId: Int = -1
 
     private val slots = CopyOnWriteArrayList<PipStreamSlot>()
@@ -241,8 +241,8 @@ class GlCompositeRecorder(
 
         // 2. Render to Video Encoder Surface if recording
         if (isRecording.get() && encoderEglSurface != EGL14.EGL_NO_SURFACE) {
-            val encW = if (isLandscape) 1280 else 720
-            val encH = if (isLandscape) 720 else 1280
+            val encW = 720
+            val encH = 1280
             EGL14.eglMakeCurrent(eglDisplay, encoderEglSurface, encoderEglSurface, eglContext)
             GLES20.glViewport(0, 0, encW, encH)
             drawScene(encW.toFloat(), encH.toFloat())
@@ -322,8 +322,8 @@ class GlCompositeRecorder(
             muxerStarted = false
             recordStartTimeNs = System.nanoTime()
 
-            val encW = if (isLandscape) 1280 else 720
-            val encH = if (isLandscape) 720 else 1280
+            val encW =  720
+            val encH = 1280
 
             val vFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH).apply {
                 setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
