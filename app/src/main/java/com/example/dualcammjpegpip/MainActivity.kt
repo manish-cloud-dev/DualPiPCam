@@ -260,3 +260,153 @@ class MainActivity : AppCompatActivity() {
             isDraggingPip || scaleDetector.isInProgress
         }
     }
+    private fun setupControls() {
+        binding.btnConnect.setOnClickListener {
+            val url = binding.etStreamUrl.text.toString().trim()
+            if (url.isEmpty()) {
+                Toast.makeText(this, "Enter an MJPEG stream URL", Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            binding.etStreamUrl.dismissDropDown()
+            saveUrlToHistory(url)
+            connectMjpegStream(url)
+        }
+
+        binding.btnRecord.setOnClickListener {
+            if (!isRecording) {
+                startRecordingSession()
+            } else {
+                stopRecordingSession()
+            }
+        }
+
+        binding.btnFlip.setOnClickListener {
+            val surface = activeCameraSurface ?: return@setOnClickListener
+            lensFacing = if (lensFacing == CameraSelector.LENS_FACING_BACK) {
+                CameraSelector.LENS_FACING_FRONT
+            } else {
+                CameraSelector.LENS_FACING_BACK
+            }
+            bindCamera(surface)
+        }
+
+        binding.btnRestart.setOnClickListener {
+            restartSession()
+        }
+
+        binding.btnQuit.setOnClickListener {
+            quitApplication()
+        }
+    }
+
+    private fun connectMjpegStream(url: String) {
+        mjpegReader?.stop()
+        mjpegReader = MjpegStreamReader(
+            onFrame = { bitmap ->
+                glRecorder?.updatePipBitmap(bitmap)
+            },
+            onStatus = { status ->
+                updateStatus(status)
+            }
+        ).also { it.start(lifecycleScope, url) }
+    }
+
+    private fun startRecordingSession() {
+        val recorder = glRecorder ?: return
+        val timestamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val tempFile = File(cacheDir, "PIP_REC_$timestamp.mp4")
+        tempRecordFile = tempFile
+
+        recorder.startRecording(tempFile)
+        isRecording = true
+        binding.btnRecord.text = getString(R.string.btn_stop)
+        updateStatus("Recording...")
+    }
+
+    private fun stopRecordingSession() {
+        val recorder = glRecorder ?: return
+        val sourceFile = tempRecordFile
+        isRecording = false
+        binding.btnRecord.text = getString(R.string.btn_record)
+        updateStatus("Saving MP4...")
+
+        recorder.stopRecording {
+            if (sourceFile != null && sourceFile.exists()) {
+                exportToMediaStore(sourceFile)
+            }
+            updateStatus("Saved to Movies/")
+        }
+    }
+
+    private fun exportToMediaStore(sourceFile: File) {
+        val displayName = sourceFile.name
+        val values = ContentValues().apply {
+            put(MediaStore.Video.Media.DISPLAY_NAME, displayName)
+            put(MediaStore.Video.Media.MIME_TYPE, "video/mp4")
+            put(MediaStore.Video.Media.RELATIVE_PATH, Environment.DIRECTORY_MOVIES + "/DualCamPiP")
+            put(MediaStore.Video.Media.IS_PENDING, 1)
+        }
+
+        val resolver = contentResolver
+        val uri = resolver.insert(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, values)
+        if (uri != null) {
+            resolver.openOutputStream(uri)?.use { out ->
+                sourceFile.inputStream().use { input -> input.copyTo(out) }
+            }
+            values.clear()
+            values.put(MediaStore.Video.Media.IS_PENDING, 0)
+            resolver.update(uri, values, null, null)
+            runOnUiThread {
+                Toast.makeText(this, "Saved: Movies/DualCamPiP/$displayName", Toast.LENGTH_SHORT).show()
+            }
+        }
+        sourceFile.delete()
+    }
+
+    private fun restartSession() {
+        if (isRecording) {
+            isRecording = false
+            binding.btnRecord.text = getString(R.string.btn_record)
+        }
+        mjpegReader?.stop()
+        mjpegReader = null
+        cameraProvider?.unbindAll()
+        glRecorder?.release()
+        glRecorder = null
+        activeCameraSurface = null
+
+        pipLeft = 0.62f
+        pipTop = 0.14f
+        pipWidth = 0.34f
+        pipHeight = 0.24f
+        updateStatus("Restarting...")
+        initTextureListener()
+    }
+
+    private fun quitApplication() {
+        releaseAllResources()
+        finishAndRemoveTask()
+    }
+
+    private fun releaseAllResources() {
+        isRecording = false
+        mjpegReader?.stop()
+        mjpegReader = null
+        cameraProvider?.unbindAll()
+        glRecorder?.release()
+        glRecorder = null
+        activeCameraSurface = null
+        cameraExecutor.shutdown()
+    }
+
+    private fun updateStatus(text: String) {
+        runOnUiThread {
+            binding.tvStatus.text = text
+        }
+    }
+
+    override fun onDestroy() {
+        releaseAllResources()
+        super.onDestroy()
+    }
+}
