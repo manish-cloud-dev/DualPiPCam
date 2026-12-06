@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">DualCam MJPEG PiP</string>
+    <string name="url_hint">http://192.168.1</string>
+    <string name="btn_connect">Load</string>
+    <string name="btn_record">Record</string>
+    <string name="btn_stop">Stop</string>
+    <string name="btn_restart">Restart</string>
+    <string name="btn_quit">Quit</string>
+    <string name="status_idle">Ready</string>
+</resources>
