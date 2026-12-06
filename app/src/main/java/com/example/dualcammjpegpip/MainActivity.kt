@@ -1,20 +1,16 @@
 package com.example.dualcammjpegpip
 
-import android.util.Size
-import androidx.camera.core.resolutionselector.ResolutionSelector
-import androidx.camera.core.resolutionselector.ResolutionStrategy
-
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
-import android.content.res.Configuration
 import android.graphics.SurfaceTexture
 import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
+import android.util.Size
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.Surface
@@ -28,6 +24,8 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.Preview
+import androidx.camera.core.resolutionselector.ResolutionSelector
+import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.core.content.ContextCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
@@ -41,8 +39,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.Executors
-import kotlin.math.ceil
-
 
 class MainActivity : AppCompatActivity() {
 
@@ -54,9 +50,9 @@ class MainActivity : AppCompatActivity() {
     private var activeCameraSurface: Surface? = null
     private var isCameraOn = false
     private var lensFacing = CameraSelector.LENS_FACING_BACK
-    private var isLandscapeMode = true
     private var isRecording = false
     private var tempRecordFile: File? = null
+    private var pendingRecordStart = false
 
     private val pipSlots = mutableListOf<PipStreamSlot>()
     private var nextSlotId = 1
@@ -75,6 +71,7 @@ class MainActivity : AppCompatActivity() {
         if (camGranted && isCameraOn) {
             glRecorder?.cameraEnabled = true
             activeCameraSurface?.let { bindCamera(it) }
+            glRecorder?.requestRender()
         } else if (!camGranted && isCameraOn) {
             isCameraOn = false
             glRecorder?.cameraEnabled = false
@@ -87,18 +84,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private var pendingRecordStart = false
-
     override fun onCreate(savedInstanceState: Bundle?) {
         installSplashScreen()
         super.onCreate(savedInstanceState)
-        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
         applySystemBarInsets()
         setupControls()
         setupPipGestures()
+        updateStreamButtonsUi()
         initTextureListener()
     }
 
@@ -133,7 +129,7 @@ class MainActivity : AppCompatActivity() {
         if (pipSlots.size >= maxAllowed) {
             Toast.makeText(
                 this,
-                "Max $maxAllowed readable streams for current screen/mode",
+                "Max $maxAllowed readable streams for this screen/mode",
                 Toast.LENGTH_SHORT
             ).show()
             return
@@ -202,29 +198,20 @@ class MainActivity : AppCompatActivity() {
             return
         }
 
-        val topMargin = 0.14f
-        val bottomMargin = 0.16f
+        val topMargin = 0.11f
+        val bottomMargin = 0.14f
         val usableH = (1f - topMargin - bottomMargin).coerceAtLeast(0.4f)
         val gap = 0.015f
 
         if (!isCameraOn) {
-            // Adaptive Grid Mode (1x1, 1x2, 2x2, 2x3 / 3x2)
+            // Portrait Adaptive Grid (1x1, 1x2 stacked, 2x2, 2x3)
             val cols: Int
             val rows: Int
-            if (isLandscapeMode) {
-                when (count) {
-                    1 -> { cols = 1; rows = 1 }
-                    2 -> { cols = 2; rows = 1 }
-                    3, 4 -> { cols = 2; rows = 2 }
-                    else -> { cols = 3; rows = 2 }
-                }
-            } else {
-                when (count) {
-                    1 -> { cols = 1; rows = 1 }
-                    2 -> { cols = 1; rows = 2 }
-                    3, 4 -> { cols = 2; rows = 2 }
-                    else -> { cols = 2; rows = 3 }
-                }
+            when (count) {
+                1 -> { cols = 1; rows = 1 }
+                2 -> { cols = 1; rows = 2 }
+                3, 4 -> { cols = 2; rows = 2 }
+                else -> { cols = 2; rows = 3 }
             }
 
             val tileW = (1f - gap * (cols + 1)) / cols
@@ -240,13 +227,13 @@ class MainActivity : AppCompatActivity() {
                 slot.isSquare = false
             }
         } else {
-            // Floating PiP Overlay Mode over Full-Screen Camera
-            val pipW = if (isLandscapeMode) 0.28f else 0.36f
-            val pipH = if (isLandscapeMode) 0.26f else 0.22f
+            // Floating PiP Overlay Mode over Full-Screen Portrait Camera
+            val pipW = 0.36f
+            val pipH = 0.22f
             pipSlots.forEachIndexed { idx, slot ->
                 slot.width = pipW
                 slot.height = if (slot.isSquare) pipW * (9f / 16f) else pipH
-                slot.left = (1f - pipW - 0.03f).coerceAtLeast(0.02f)
+                slot.left = 1f - pipW - 0.03f
                 slot.top = (topMargin + 0.02f + idx * (slot.height + 0.02f))
                     .coerceAtMost(1f - bottomMargin - slot.height)
             }
@@ -264,8 +251,8 @@ class MainActivity : AppCompatActivity() {
                 val cx = slot.left + slot.width / 2f
                 val cy = slot.top + slot.height / 2f
 
-                slot.width = (slot.width * f).coerceIn(0.18f, 0.75f)
-                slot.height = (slot.height * f).coerceIn(0.14f, 0.65f)
+                slot.width = (slot.width * f).coerceIn(0.20f, 0.78f)
+                slot.height = (slot.height * f).coerceIn(0.12f, 0.55f)
                 slot.left = (cx - slot.width / 2f).coerceIn(0f, 1f - slot.width)
                 slot.top = (cy - slot.height / 2f).coerceIn(0f, 1f - slot.height)
                 glRecorder?.requestRender()
@@ -309,7 +296,6 @@ class MainActivity : AppCompatActivity() {
             draggingSlot != null || scaleDetector.isInProgress
         }
     }
-
     private fun setupControls() {
         binding.btnCamToggle.setOnClickListener {
             toggleDeviceCamera()
@@ -349,10 +335,6 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        binding.btnOrientation.setOnClickListener {
-            toggleOrientationMode()
-        }
-
         binding.btnShape.setOnClickListener {
             toggleSelectedPipShape()
         }
@@ -379,7 +361,6 @@ class MainActivity : AppCompatActivity() {
             isCameraOn = true
             glRecorder?.cameraEnabled = true
             activeCameraSurface?.let { bindCamera(it) }
-            // Trim excess tiles if switching from grid to floating PiP cap
             val maxPip = getMaxReadableStreams()
             while (pipSlots.size > maxPip) {
                 pipSlots.removeAt(pipSlots.lastIndex).reader?.stop()
@@ -396,20 +377,6 @@ class MainActivity : AppCompatActivity() {
         glRecorder?.requestRender()
     }
 
-    private fun toggleOrientationMode() {
-        isLandscapeMode = !isLandscapeMode
-        glRecorder?.isLandscape = isLandscapeMode
-        requestedOrientation = if (isLandscapeMode) {
-            ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-        } else {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-        }
-        binding.btnOrientation.text = getString(
-            if (isLandscapeMode) R.string.btn_orient_land else R.string.btn_orient_port
-        )
-        recalculateDynamicLayout()
-    }
-
     private fun toggleSelectedPipShape() {
         if (!isCameraOn) {
             Toast.makeText(this, "Shape toggle applies when Cam is ON", Toast.LENGTH_SHORT).show()
@@ -420,9 +387,9 @@ class MainActivity : AppCompatActivity() {
         val viewAspect = binding.previewTextureView.width.toFloat().coerceAtLeast(1f) /
             binding.previewTextureView.height.toFloat().coerceAtLeast(1f)
         slot.height = if (slot.isSquare) {
-            (slot.width * viewAspect).coerceIn(0.16f, 0.65f)
+            (slot.width * viewAspect).coerceIn(0.16f, 0.55f)
         } else {
-            (slot.width * viewAspect * 0.65f).coerceIn(0.14f, 0.55f)
+            (slot.width * viewAspect * 0.65f).coerceIn(0.14f, 0.45f)
         }
         glRecorder?.requestRender()
     }
@@ -449,7 +416,6 @@ class MainActivity : AppCompatActivity() {
         glRecorder?.release()
         val recorder = GlCompositeRecorder(surfaceTexture, width, height).apply {
             cameraEnabled = isCameraOn
-            isLandscape = isLandscapeMode
             selectedSlotId = this@MainActivity.selectedSlotId
         }
         glRecorder = recorder
@@ -462,7 +428,7 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-        private fun bindCamera(targetSurface: Surface) {
+    private fun bindCamera(targetSurface: Surface) {
         val future = ProcessCameraProvider.getInstance(this)
         future.addListener({
             cameraProvider = future.get()
@@ -493,10 +459,9 @@ class MainActivity : AppCompatActivity() {
                 }
             cameraProvider?.bindToLifecycle(this, selector, preview)
             val label = if (lensFacing == CameraSelector.LENS_FACING_BACK) "Back Cam" else "Front Cam"
-            updateStatus("$label ON (${if (isLandscapeMode) "Land" else "Port"})")
+            updateStatus("$label ON")
         }, ContextCompat.getMainExecutor(this))
     }
-
 
     private fun startRecordingSession() {
         val recorder = glRecorder ?: return
@@ -586,27 +551,12 @@ class MainActivity : AppCompatActivity() {
         }
         return list
     }
-
-    private fun saveUrlToHistory(url: String) {
+private fun saveUrlToHistory(url: String) {
 val list = loadUrlHistory().apply { remove(url); add(0, url) }
 while (list.size > 5) list.removeAt(list.lastIndex)
 val arr = JSONArray().apply { list.forEach { put(it) } }
 getSharedPreferences("mjpeg_prefs", Context.MODE_PRIVATE).edit().putString("url_history", arr.toString()).apply()
 }
-    override fun onConfigurationChanged(newConfig: Configuration) {
-        super.onConfigurationChanged(newConfig)
-        binding.previewTextureView.post {
-            glRecorder?.updatePreviewSize(
-                binding.previewTextureView.width,
-                binding.previewTextureView.height
-            )
-            if (isCameraOn) {
-                activeCameraSurface?.let { bindCamera(it) }
-            }
-            recalculateDynamicLayout()
-        }
-    }
-
 private fun updateStatus(text: String) = runOnUiThread { binding.tvStatus.text = text }
 override fun onDestroy() {
 pipSlots.forEach { it.reader?.stop() }
