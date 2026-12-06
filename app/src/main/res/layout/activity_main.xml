@@ -5,7 +5,7 @@
     android:id="@+id/rootLayout"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="#000000">
+    android:background="#090D16">
 
     <TextureView
         android:id="@+id/previewTextureView"
@@ -21,106 +21,140 @@
         android:layout_width="0dp"
         android:layout_height="wrap_content"
         android:background="#B3000000"
+        android:gravity="center_vertical"
         android:orientation="horizontal"
-        android:padding="10dp"
+        android:paddingHorizontal="10dp"
+        android:paddingVertical="8dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
-        <AutoCompleteTextView
-            android:id="@+id/etStreamUrl"
-            android:layout_width="0dp"
-            android:layout_height="44dp"
-            android:layout_weight="1"
-            android:background="#33FFFFFF"
-            android:completionThreshold="0"
-            android:dropDownAnchor="@id/topBar"
-            android:hint="@string/url_hint"
-            android:inputType="textUri"
-            android:paddingHorizontal="12dp"
-            android:singleLine="true"
+        <Button
+            android:id="@+id/btnCamToggle"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:backgroundTint="#334155"
+            android:minWidth="82dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/btn_cam_off"
             android:textColor="#FFFFFF"
-            android:textColorHint="#AAAAAA"
-            android:textSize="14sp" />
+            android:textSize="11sp" />
 
         <Button
-            android:id="@+id/btnConnect"
+            android:id="@+id/btnFlip"
             android:layout_width="wrap_content"
-            android:layout_height="44dp"
-            android:layout_marginStart="8dp"
-            android:text="@string/btn_connect" />
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:enabled="false"
+            android:minWidth="56dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/btn_flip"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnAddStream"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#0284C7"
+            android:minWidth="68dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/btn_add_pip"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnRemoveStream"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:backgroundTint="#475569"
+            android:minWidth="60dp"
+            android:paddingHorizontal="8dp"
+            android:text="@string/btn_remove_pip"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/tvStatus"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="10dp"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="end"
+            android:maxLines="1"
+            android:text="@string/status_idle"
+            android:textColor="#38BDF8"
+            android:textSize="12sp" />
     </LinearLayout>
 
-    <TextView
-        android:id="@+id/tvStatus"
+    <LinearLayout
+        android:id="@+id/bottomRibbon"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        android:layout_margin="12dp"
-        android:background="#88000000"
-        android:paddingHorizontal="10dp"
-        android:paddingVertical="4dp"
-        android:text="@string/status_idle"
-        android:textColor="#38BDF8"
-        android:textSize="12sp"
-        app:layout_constraintStart_toStartOf="parent"
-        app:layout_constraintTop_toBottomOf="@id/topBar" />
-
-    <LinearLayout
-        android:id="@+id/bottomControls"
-        android:layout_width="0dp"
-        android:layout_height="wrap_content"
         android:layout_marginBottom="20dp"
-        android:background="#B3000000"
+        android:background="#CC111827"
+        android:elevation="6dp"
         android:gravity="center"
         android:orientation="horizontal"
-        android:paddingHorizontal="10dp"
-        android:paddingTop="12dp"
-        android:paddingBottom="16dp"
+        android:paddingHorizontal="12dp"
+        android:paddingVertical="6dp"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent">
 
         <Button
             android:id="@+id/btnRecord"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginEnd="4dp"
-            android:layout_weight="1"
-            android:paddingHorizontal="4dp"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minWidth="74dp"
+            android:paddingHorizontal="10dp"
             android:text="@string/btn_record"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <Button
-            android:id="@+id/btnFlip"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginHorizontal="4dp"
-            android:layout_weight="1"
-            android:paddingHorizontal="4dp"
-            android:text="@string/btn_flip"
-            android:textSize="12sp" />
+            android:id="@+id/btnOrientation"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="84dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/btn_orient_land"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/btnShape"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="68dp"
+            android:paddingHorizontal="10dp"
+            android:text="@string/btn_shape"
+            android:textSize="11sp" />
 
         <Button
             android:id="@+id/btnRestart"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginHorizontal="4dp"
-            android:layout_weight="1"
-            android:paddingHorizontal="4dp"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="72dp"
+            android:paddingHorizontal="10dp"
             android:text="@string/btn_restart"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
 
         <Button
             android:id="@+id/btnQuit"
-            android:layout_width="0dp"
-            android:layout_height="48dp"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
             android:backgroundTint="#DC2626"
-            android:paddingHorizontal="4dp"
+            android:minWidth="60dp"
+            android:paddingHorizontal="10dp"
             android:text="@string/btn_quit"
             android:textColor="#FFFFFF"
-            android:textSize="12sp" />
+            android:textSize="11sp" />
     </LinearLayout>
 
 </androidx.constraintlayout.widget.ConstraintLayout>
